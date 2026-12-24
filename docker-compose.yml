@@ -7,6 +7,7 @@ services:
     environment:
       DATABASE_URL: postgres://rollbook:${DB_PASSWORD:?set DB_PASSWORD}@db:5432/rollbook
       APP_ORIGIN: ${APP_ORIGIN:-}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-}
       INVITE_CODES: ${INVITE_CODES:-}
       TRUST_PROXY: ${TRUST_PROXY:-}
     depends_on:

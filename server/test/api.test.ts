@@ -43,6 +43,15 @@ async function makeSchool(tag: string) {
   return { c, classes, a: classes[0].id as string, b: classes[1].id as string };
 }
 
+/** Someone signed in to an ordinary school, made while sign-up needs a code. */
+async function makeSchoolAsUser() {
+  const [password, c] = [process.env.OWNER_PASSWORD, client()];
+  delete process.env.OWNER_PASSWORD;
+  await c("POST", "/auth/signup", { schoolName: "Plain", county: "Bong", name: "Head", identifier: `${randomUUID()}@test.lr`, password: "correct horse" });
+  process.env.OWNER_PASSWORD = password;
+  return c;
+}
+
 async function hire(admin: Client, role: string, name: string) {
   const made = await admin("POST", "/staff", { name, role, identifier: `${name}-${run}@test.lr` });
   expect(made.status).toBe(200);
@@ -105,6 +114,36 @@ describe("accounts", () => {
       process.env.NODE_ENV = env.NODE_ENV;
       delete process.env.INVITE_CODES;
     }
+  });
+  test("owner: signs in, makes single-use codes, sees totals only", async () => {
+    const owner = client(), stranger = client();
+    const join = async (inviteCode: string) => (await client()("POST", "/auth/signup", {
+      schoolName: `Owned ${run}`, county: "Bong", name: "Head", identifier: `${randomUUID()}@test.lr`, password: "correct horse", inviteCode,
+    })).status;
+    expect((await owner("POST", "/owner/login", { password: "" })).status).toBe(404); // not switched on
+    try {
+      process.env.OWNER_PASSWORD = "a long owner phrase";
+      expect((await owner("POST", "/owner/login", { password: "wrong" })).status).toBe(401);
+      expect((await owner("POST", "/owner/login", { password: "a long owner phrase" })).status).toBe(200);
+      const school = await makeSchoolAsUser();
+      for (const c of [stranger, school]) {
+        expect((await c("GET", "/owner")).status).toBe(401);
+        expect((await c("POST", "/owner/invites", { note: "x" })).status).toBe(401);
+      }
+      const make = async (note: string) => (await owner("POST", "/owner/invites", { note })).body;
+      const [one, two] = [await make("Ganta High"), await make("Cancelled")];
+      // Two schools using one code at the same moment: only one gets in.
+      expect((await Promise.all([join(one.code), join(one.code.toLowerCase())])).sort()).toEqual([200, 403]);
+      expect((await owner("DELETE", `/owner/invites/${one.id}`)).status).toBe(409);
+      expect((await owner("DELETE", `/owner/invites/${two.id}`)).status).toBe(200);
+      expect(await join(two.code)).toBe(403);
+      const seen = (await owner("GET", "/owner")).body;
+      expect(seen.schools.filter((s: any) => s.name === `Owned ${run}`)).toHaveLength(1);
+      expect(seen.schools.find((s: any) => s.name === `Owned ${run}`)).toMatchObject({ invite: "Ganta High", students: 0, staff: 1, ready: false });
+      expect(JSON.stringify(seen)).not.toMatch(/password|hash/i);
+      process.env.OWNER_PASSWORD = "another long phrase";
+      expect((await owner("GET", "/owner")).status).toBe(401);
+    } finally { delete process.env.OWNER_PASSWORD; }
   });
   test("setup runs once; deactivated staff lose access at once", async () => {
     const { c } = await makeSchool("staff");

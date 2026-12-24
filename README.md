@@ -43,9 +43,12 @@ npm run typecheck
 
 ## Put it online
 
-New schools need an invite code. List the codes in `INVITE_CODES`, separated by commas, one for each school you invite.
-Remove a code to cancel it; schools that already joined are not affected. A code can be used until it is removed.
-With no codes set, a live site takes no new schools. To send a link instead: `https://your-site/signup?code=THE-CODE`.
+### The owner's page
+
+Set `OWNER_PASSWORD` (at least 12 characters) and open `/owner`. There you make invite codes, each good for one school,
+and see every school with its totals. It never shows student names, marks or payments. Changing the password signs
+the owner out everywhere. `INVITE_CODES` can also hold codes that work until removed; most sites do not need it.
+Without either setting, a live site takes no new schools.
 
 ### Render (simplest)
 

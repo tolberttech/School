@@ -4,6 +4,7 @@ import type { Role } from "@shared/domain";
 import { SessionProvider, useMe, useSession } from "./session";
 
 const Landing = lazy(() => import("./pages/Landing"));
+const Owner = lazy(() => import("./pages/Owner"));
 const Login = lazy(() => import("./pages/Auth").then((m) => ({ default: m.Login })));
 const Signup = lazy(() => import("./pages/Auth").then((m) => ({ default: m.Signup })));
 const NewPassword = lazy(() => import("./pages/Auth").then((m) => ({ default: m.NewPassword })));
@@ -59,6 +60,7 @@ export default function App() {
     <Catch><Suspense fallback={<p className="loading" role="status">Loading…</p>}>
       <Routes>
         <Route index element={<Landing />} />
+        <Route path="owner" element={<Owner />} />
         <Route element={<SessionProvider><Outlet /></SessionProvider>}>
           <Route element={<Gate stage="guest" />}><Route path="login" element={<Login />} /><Route path="signup" element={<Signup />} /></Route>
           <Route element={<Gate stage="password" />}><Route path="new-password" element={<NewPassword />} /></Route>

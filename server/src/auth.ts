@@ -1,13 +1,13 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { and, eq, gt, lt, ne, or } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, or } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { COUNTIES, normalizePhone } from "@shared/domain";
 import type { DB } from "./db";
 import { clientIp, HttpError, isUniqueViolation, parse, required, type School, type User } from "./http";
-import { signupMode, validInvite } from "./invites";
-import { schools, sessions, users, years } from "./schema";
+import { signupMode, tidy, validInvite } from "./invites";
+import { invites, schools, sessions, users, years } from "./schema";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 const COOKIE = "rb_session";
@@ -51,6 +51,7 @@ export function authRoutes(app: FastifyInstance, db: DB) {
     const expiresAt = new Date(Date.now() + SESSION_DAYS * 864e5);
     await db.delete(sessions).where(lt(sessions.expiresAt, new Date()));
     await db.insert(sessions).values({ tokenHash: hashToken(token), userId, expiresAt });
+    await db.update(users).set({ lastSignIn: new Date() }).where(eq(users.id, userId));
     reply.setCookie(COOKIE, token, {
       path: "/", httpOnly: true, sameSite: "lax",
       secure: process.env.NODE_ENV === "production", expires: expiresAt,
@@ -60,7 +61,7 @@ export function authRoutes(app: FastifyInstance, db: DB) {
   async function describe(user: User, school: School) {
     const [year] = await db.select().from(years)
       .where(and(eq(years.schoolId, school.id), eq(years.isCurrent, true)));
-    const { passwordHash: _, ...safe } = user;
+    const { passwordHash: _, lastSignIn: _l, ...safe } = user;
     const { nextReceiptNo: _r, nextStudentNo: _s, ...rest } = school;
     return { user: safe, school: rest, year: year ?? null };
   }
@@ -83,8 +84,6 @@ export function authRoutes(app: FastifyInstance, db: DB) {
     }), req.body);
     const mode = signupMode();
     if (mode === "closed") throw new HttpError(403, "New schools cannot sign up at the moment.");
-    if (mode === "invite" && !validInvite(b.inviteCode))
-      throw new HttpError(403, "That invite code is not valid. Check it with the person who gave it to you.");
     const contact = parseContact(b.identifier);
     const passwordHash = await hashPassword(b.password);
     try {
@@ -92,6 +91,13 @@ export function authRoutes(app: FastifyInstance, db: DB) {
         const [school] = await tx.insert(schools).values({
           name: b.schoolName, county: b.county, email: contact.email ?? "", phone: contact.phone ?? "",
         }).returning();
+        if (mode === "invite" && !validInvite(b.inviteCode)) {
+          // Claimed and checked in one step, so two schools cannot share a code.
+          const claimed = await tx.update(invites).set({ usedAt: new Date(), schoolId: school!.id })
+            .where(and(eq(invites.code, tidy(b.inviteCode)), isNull(invites.usedAt))).returning({ id: invites.id });
+          if (!claimed.length)
+            throw new HttpError(403, "That invite code is not valid, or a school has already used it. Check it with the person who gave it to you.");
+        }
         const [user] = await tx.insert(users).values({
           schoolId: school!.id, name: b.name, ...contact, passwordHash, role: "admin",
         }).returning();

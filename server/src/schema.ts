@@ -43,11 +43,22 @@ export const users = pgTable("users", {
   role: text("role").$type<Role>().notNull(),
   active: boolean("active").notNull().default(true),
   mustChangePassword: boolean("must_change_password").notNull().default(false),
+  lastSignIn: timestamp("last_sign_in", { withTimezone: true }),
   createdAt: createdAt(),
 }, (t) => [
   index("users_school").on(t.schoolId),
   check("users_contact", sql`${t.email} is not null or ${t.phone} is not null`),
 ]);
+
+/** Codes the platform owner hands out. Each lets one school join. */
+export const invites = pgTable("invites", {
+  id: id(),
+  code: text("code").notNull().unique(),
+  note: text("note").notNull(),
+  schoolId: uuid("school_id").references(() => schools.id, { onDelete: "set null" }),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
 
 export const sessions = pgTable("sessions", {
   tokenHash: text("token_hash").primaryKey(),

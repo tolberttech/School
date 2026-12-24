@@ -13,7 +13,7 @@ services:
           property: connectionString
       - key: PORT
         value: "3000"
-      - key: INVITE_CODES # Codes that let a new school sign up, separated by commas
+      - key: OWNER_PASSWORD # Opens /owner, where invite codes are made. At least 12 characters
         sync: false
       - key: CLIENT_IP_HEADER
         value: true-client-ip

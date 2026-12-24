@@ -11,6 +11,7 @@ import { authRoutes } from "./auth";
 import { ROOT, type DB } from "./db";
 import { feeRoutes } from "./fees";
 import { clientIp, HttpError } from "./http";
+import { ownerRoutes } from "./owner";
 import { schoolRoutes } from "./school";
 import { studentRoutes } from "./students";
 
@@ -65,6 +66,7 @@ export async function buildApp(db: DB, opts: { logger?: boolean } = {}) {
   studentRoutes(app, db);
   academicRoutes(app, db);
   feeRoutes(app, db);
+  ownerRoutes(app, db);
 
   const web = path.join(ROOT, "dist/web");
   if (existsSync(web)) {
