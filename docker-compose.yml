@@ -1,0 +1,26 @@
+# Runs the whole system on one machine: DB_PASSWORD=... APP_ORIGIN=https://... docker compose up -d --build
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports: ["3000:3000"]
+    environment:
+      DATABASE_URL: postgres://rollbook:${DB_PASSWORD:?set DB_PASSWORD}@db:5432/rollbook
+      APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN to the public https address}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+    depends_on:
+      db: { condition: service_healthy }
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: rollbook
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: rollbook
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rollbook"]
+      interval: 3s
+      retries: 20
+volumes:
+  db:
