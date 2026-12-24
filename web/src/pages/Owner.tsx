@@ -3,12 +3,13 @@ import { useState } from "react";
 import { Link } from "react-router";
 import { PRODUCT_NAME } from "@shared/domain";
 import { api, ApiError } from "../api";
-import { Empty, ErrorNote, Field, fmtDate, Head, Load, onSubmit, phoneText, toast, useAction, useGet } from "../ui/kit";
+import { Empty, ErrorNote, Field, fmtDate, Head, Load, Modal, onSubmit, phoneText, toast, useAction, useGet } from "../ui/kit";
 
 type Invite = { id: string; code: string; note: string; createdAt?: string };
+type Admin = { id: string; name: string; contact: string };
 type School = {
   id: string; name: string; county: string; city: string; joined: string; ready: boolean; students: number; staff: number;
-  lastSignIn: string | null; admin: string | null; contact: string | null; invite: string | null;
+  lastSignIn: string | null; admins: Admin[]; invite: string | null;
 };
 const day = (t: string) => fmtDate(t.slice(0, 10));
 
@@ -18,11 +19,41 @@ function ago(t: string | null) {
   return days < 1 ? "Today" : days === 1 ? "Yesterday" : days < 30 ? `${days} days ago` : day(t);
 }
 
+async function copy(text: string, done: string) {
+  try { await navigator.clipboard.writeText(text); toast(done); }
+  catch { toast("Could not copy. Press and hold the text to select it.", true); }
+}
+
+function ResetPassword({ school, onClose }: { school: School; onClose: () => void }) {
+  const [id, setId] = useState(school.admins[0]?.id ?? "");
+  const [temp, setTemp] = useState("");
+  const { busy, error, run } = useAction();
+  const who = school.admins.find((a) => a.id === id);
+  if (!who) return <Modal title="No administrator to reset" onClose={onClose}><p>Nobody at {school.name} can sign in as an administrator.</p></Modal>;
+  const contact = phoneText(who.contact);
+  if (temp) return (
+    <Modal title={`Temporary password for ${who.name}`} onClose={onClose}><div className="stack">
+      <p>Give this to {who.name} at {school.name}. They sign in with <strong>{contact}</strong> and then choose their own password.</p>
+      <p className="note num" style={{ fontSize: "1.375rem", fontWeight: 700, textAlign: "center", userSelect: "all" }}>{temp}</p>
+      <p className="muted small">It is shown only once. The old password no longer works.</p>
+      <div className="actions"><button className="btn" onClick={() => void copy(temp, "Password copied.")}>Copy password</button><button className="btn primary" onClick={onClose}>I have passed it on</button></div></div></Modal>
+  );
+  return (
+    <Modal title={`Reset a password at ${school.name}`} onClose={onClose}><form className="stack" onSubmit={onSubmit(() => run(async () => {
+      setTemp((await api(`/owner/admins/${id}/reset-password`, "POST", {})).temporaryPassword);
+    }))}>
+      {school.admins.length > 1
+        ? <Field label="Administrator"><select value={id} onChange={(e) => setId(e.target.value)}>{school.admins.map((a) => <option key={a.id} value={a.id}>{a.name}, {phoneText(a.contact)}</option>)}</select></Field>
+        : <p><strong>{who.name}</strong>, {contact}</p>}
+      <p className="note warn">First make sure it is really them. Contact {who.name} yourself on <strong>{contact}</strong>, not on a number or address the caller gives you.</p>
+      <p className="muted">Resetting signs them out everywhere. Teachers and office staff get new passwords from their own administrator.</p>
+      <ErrorNote>{error}</ErrorNote>
+      <div className="actions"><button className="btn primary" disabled={busy}>{busy ? "Resetting…" : "Reset password"}</button><button type="button" className="btn" onClick={onClose}>Cancel</button></div>
+    </form></Modal>
+  );
+}
+
 function Share({ i }: { i: Invite }) {
-  const copy = async (text: string, done: string) => {
-    try { await navigator.clipboard.writeText(text); toast(done); }
-    catch { toast("Could not copy. Press and hold the code to select it.", true); }
-  };
   return <>
     <button className="btn" onClick={() => void copy(i.code, "Code copied.")} aria-label={`Copy code for ${i.note}`}>Copy code</button>
     <button className="btn" onClick={() => void copy(`${location.origin}/signup?code=${i.code}`, "Link copied.")} aria-label={`Copy link for ${i.note}`}>Copy link</button>
@@ -48,6 +79,7 @@ function SignIn() {
 function Panel({ d }: { d: { schools: School[]; invites: Invite[] } }) {
   const [note, setNote] = useState("");
   const [made, setMade] = useState<Invite | null>(null);
+  const [reset, setReset] = useState<School | null>(null);
   const { busy, error, run } = useAction();
   const waiting = d.invites.filter((i) => i.id !== made?.id);
   return (
@@ -80,14 +112,16 @@ function Panel({ d }: { d: { schools: School[]; invites: Invite[] } }) {
       <section className="panel"><header><h2>Schools</h2></header>
         {!d.schools.length ? <Empty title="No schools yet">Make a code above and send it to your first school.</Empty> : (
           <div className="table-wrap"><table>
-            <thead><tr><th>School</th><th className="hide-s">Administrator</th><th className="r">Students</th><th className="r hide-s">Staff</th><th className="hide-s">Joined</th><th>Last sign-in</th></tr></thead>
+            <thead><tr><th>School</th><th className="hide-s">Administrator</th><th className="r">Students</th><th className="r hide-s">Staff</th><th className="hide-s">Joined</th><th className="hide-s">Last sign-in</th><th><span className="sr">Password</span></th></tr></thead>
             <tbody>{d.schools.map((s) => (
               <tr key={s.id}><td><strong>{s.name}</strong>{!s.ready && <> <span className="tag warn">Setup not finished</span></>}<span className="sub">{[s.city, s.county].filter(Boolean).join(", ")}{s.invite && ` · Code for ${s.invite}`}</span></td>
-                <td className="hide-s">{s.admin}{s.contact && <span className="sub num">{phoneText(s.contact)}</span>}</td>
-                <td className="r">{s.students.toLocaleString("en-US")}</td><td className="r hide-s">{s.staff}</td><td className="hide-s nowrap">{day(s.joined)}</td><td>{ago(s.lastSignIn)}</td></tr>
+                <td className="hide-s">{s.admins[0]?.name ?? "None"}{s.admins.length > 1 && ` and ${s.admins.length - 1} more`}{s.admins[0] && <span className="sub num">{phoneText(s.admins[0].contact)}</span>}</td>
+                <td className="r">{s.students.toLocaleString("en-US")}</td><td className="r hide-s">{s.staff}</td><td className="hide-s nowrap">{day(s.joined)}</td><td className="hide-s">{ago(s.lastSignIn)}</td>
+                <td className="r"><button className="btn" onClick={() => setReset(s)} aria-label={`Reset a password at ${s.name}`}>Reset<span className="hide-s"> password</span></button></td></tr>
             ))}</tbody></table></div>
         )}
       </section>
+      {reset && <ResetPassword school={reset} onClose={() => setReset(null)} />}
     </div>
   );
 }

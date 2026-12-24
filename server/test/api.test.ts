@@ -145,6 +145,27 @@ describe("accounts", () => {
       expect((await owner("GET", "/owner")).status).toBe(401);
     } finally { delete process.env.OWNER_PASSWORD; }
   });
+  test("owner can reset an administrator, and only an administrator", async () => {
+    const { c } = await makeSchool("locked");
+    const teacher = await hire(c, "teacher", "notadmin");
+    const adminId = (await c("GET", "/me")).body.user.id;
+    const owner = client(), who = `locked-${run}@test.lr`;
+    try {
+      process.env.OWNER_PASSWORD = "a long owner phrase";
+      const reset = (by: Client, id: string) => by("POST", `/owner/admins/${id}/reset-password`, {});
+      expect((await reset(c, adminId)).status).toBe(401);
+      await owner("POST", "/owner/login", { password: "a long owner phrase" });
+      const listed = (await owner("GET", "/owner")).body.schools.find((s: any) => s.name === "School locked");
+      expect(listed.admins).toEqual([{ id: adminId, name: "Head", contact: who }]);
+      expect((await reset(owner, teacher.id)).status).toBe(404);
+      expect((await teacher.c("GET", "/me")).status).toBe(200);
+      const temp = (await reset(owner, adminId)).body.temporaryPassword;
+      expect((await c("GET", "/me")).status).toBe(401); // signed out everywhere
+      expect((await c("POST", "/auth/login", { identifier: who, password: "correct horse" })).status).toBe(401);
+      expect((await c("POST", "/auth/login", { identifier: who, password: temp })).status).toBe(200);
+      expect((await c("GET", "/classes")).status).toBe(403); // until they choose their own
+    } finally { delete process.env.OWNER_PASSWORD; }
+  });
   test("setup runs once; deactivated staff lose access at once", async () => {
     const { c } = await makeSchool("staff");
     const t = await hire(c, "teacher", "gone");

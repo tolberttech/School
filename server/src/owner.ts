@@ -1,11 +1,11 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { temporaryPassword } from "./auth";
+import { hashPassword, temporaryPassword } from "./auth";
 import { query, type DB } from "./db";
 import { clientIp, HttpError, idParam, notFound, parse, required } from "./http";
 import { ownerEnabled, ownerSession, ownerSignIn, tidy } from "./invites";
-import { invites } from "./schema";
+import { invites, sessions, users } from "./schema";
 
 const COOKIE = "rb_owner";
 const HOURS = 12;
@@ -44,11 +44,10 @@ export function ownerRoutes(app: FastifyInstance, db: DB) {
           (select count(*) from students x where x.school_id = s.id and x.status = 'active')::int students,
           (select count(*) from users u where u.school_id = s.id and u.active)::int staff,
           (select max(u.last_sign_in)::text from users u where u.school_id = s.id) as "lastSignIn",
-          a.name as admin, coalesce(a.phone, a.email) as contact,
+          (select coalesce(json_agg(json_build_object('id', u.id, 'name', u.name, 'contact', coalesce(u.phone, u.email)) order by u.created_at), '[]'::json)
+            from users u where u.school_id = s.id and u.role = 'admin' and u.active) as admins,
           (select i.note from invites i where i.school_id = s.id limit 1) as invite
         from schools s
-        left join lateral (select name, phone, email from users u where u.school_id = s.id and u.role = 'admin' and u.active
-          order by u.created_at limit 1) a on true
         order by s.created_at desc`),
       db.select({ id: invites.id, code: invites.code, note: invites.note, createdAt: invites.createdAt })
         .from(invites).where(isNull(invites.usedAt)).orderBy(sql`${invites.createdAt} desc`),
@@ -60,6 +59,22 @@ export function ownerRoutes(app: FastifyInstance, db: DB) {
     const { note } = parse(z.object({ note: required(100) }), req.body);
     const [i] = await db.insert(invites).values({ note, code: tidy(temporaryPassword()) }).returning();
     return { id: i!.id, note, code: pretty(i!.code) };
+  });
+
+  /** Administrators only: they reset the passwords of everyone else in their school. */
+  app.post("/api/owner/admins/:id/reset-password", only, async (req) => {
+    const { id } = parse(idParam, req.params);
+    const temp = temporaryPassword();
+    const passwordHash = await hashPassword(temp);
+    const done = await db.transaction(async (tx) => {
+      const [u] = await tx.update(users).set({ passwordHash, mustChangePassword: true })
+        .where(and(eq(users.id, id), eq(users.role, "admin"), eq(users.active, true))).returning({ id: users.id, schoolId: users.schoolId });
+      if (u) await tx.delete(sessions).where(eq(sessions.userId, u.id));
+      return u;
+    });
+    if (!done) throw notFound("That administrator");
+    req.log.info({ userId: done.id, schoolId: done.schoolId }, "owner reset an administrator password");
+    return { temporaryPassword: temp };
   });
 
   app.delete("/api/owner/invites/:id", only, async (req) => {

@@ -46,7 +46,8 @@ npm run typecheck
 ### The owner's page
 
 Set `OWNER_PASSWORD` (at least 12 characters) and open `/owner`. There you make invite codes, each good for one school,
-and see every school with its totals. It never shows student names, marks or payments. Changing the password signs
+and see every school with its totals. It never shows student names, marks or payments. You can also reset the password of a
+school administrator who is locked out. Changing the password signs
 the owner out everywhere. `INVITE_CODES` can also hold codes that work until removed; most sites do not need it.
 Without either setting, a live site takes no new schools.
 
@@ -66,5 +67,5 @@ DB_PASSWORD=... docker compose up -d --build
 Without Docker: `npm ci && npm run build`, set the variables in `.env.example`, then `npm start`.
 Set `TRUST_PROXY=1` when a reverse proxy sits in front. Back up the database daily with `pg_dump`.
 
-If an administrator is locked out: `npm run reset-password -- 0770123456`, or in Docker
+If an administrator is locked out, use the owner's page, or the command line: `npm run reset-password -- 0770123456`, or in Docker
 `docker compose exec app node dist/server/reset-password.js 0770123456`.
