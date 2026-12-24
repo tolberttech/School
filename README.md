@@ -43,10 +43,17 @@ npm run typecheck
 
 ## Put it online
 
+### Render (simplest)
+
+`render.yaml` describes the website and database. In Render choose New, then Blueprint, pick this repository and
+approve. Every push to the chosen branch then goes live. To add your own domain, use Settings, Custom Domains.
+
+### Your own server
+
 It needs Node 22, a Postgres database and an **https** address (sign-in and offline use depend on https).
 
 ```sh
-DB_PASSWORD=... APP_ORIGIN=https://your-school-site docker compose up -d --build
+DB_PASSWORD=... docker compose up -d --build
 ```
 
 Without Docker: `npm ci && npm run build`, set the variables in `.env.example`, then `npm start`.

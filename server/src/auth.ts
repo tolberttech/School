@@ -5,7 +5,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { COUNTIES, normalizePhone } from "@shared/domain";
 import type { DB } from "./db";
-import { HttpError, isUniqueViolation, parse, required, type School, type User } from "./http";
+import { clientIp, HttpError, isUniqueViolation, parse, required, type School, type User } from "./http";
 import { schools, sessions, users, years } from "./schema";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -69,7 +69,7 @@ export function authRoutes(app: FastifyInstance, db: DB) {
       max: 10, timeWindow: "15 minutes", hook: "preHandler" as const,
       // A whole school often shares one address, so count per person as well as per address.
       keyGenerator: (r: FastifyRequest) =>
-        `${r.ip}|${String((r.body as any)?.identifier ?? r.user?.id ?? "").trim().toLowerCase()}`,
+        `${clientIp(r)}|${String((r.body as any)?.identifier ?? r.user?.id ?? "").trim().toLowerCase()}`,
     },
   };
 

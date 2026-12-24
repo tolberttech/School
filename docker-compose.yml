@@ -1,4 +1,4 @@
-# Runs the whole system on one machine: DB_PASSWORD=... APP_ORIGIN=https://... docker compose up -d --build
+# Runs the whole system on one machine: DB_PASSWORD=... docker compose up -d --build
 services:
   app:
     build: .
@@ -6,7 +6,7 @@ services:
     ports: ["3000:3000"]
     environment:
       DATABASE_URL: postgres://rollbook:${DB_PASSWORD:?set DB_PASSWORD}@db:5432/rollbook
-      APP_ORIGIN: ${APP_ORIGIN:?set APP_ORIGIN to the public https address}
+      APP_ORIGIN: ${APP_ORIGIN:-}
       TRUST_PROXY: ${TRUST_PROXY:-}
     depends_on:
       db: { condition: service_healthy }

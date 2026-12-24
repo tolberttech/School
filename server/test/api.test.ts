@@ -78,6 +78,16 @@ describe("accounts", () => {
     for (let i = 0; i < 12; i++) codes.push((await c("POST", "/auth/login", { identifier: `x-${run}@test.lr`, password: "bad" })).status);
     expect(codes.at(-1)).toBe(429);
   });
+  test("limits follow the visitor's address when the host provides it", async () => {
+    process.env.CLIENT_IP_HEADER = "true-client-ip";
+    const hit = async (ip: string) => (await app.inject({
+      method: "POST", url: "/api/auth/login", headers: { "true-client-ip": ip }, payload: { identifier: `ip-${run}@test.lr`, password: "bad" },
+    })).statusCode;
+    try {
+      for (let i = 0; i < 11; i++) await hit("192.0.2.1");
+      expect([await hit("192.0.2.1"), await hit("192.0.2.2")]).toEqual([429, 401]);
+    } finally { delete process.env.CLIENT_IP_HEADER; }
+  });
   test("setup runs once; deactivated staff lose access at once", async () => {
     const { c } = await makeSchool("staff");
     const t = await hire(c, "teacher", "gone");

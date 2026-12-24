@@ -34,6 +34,12 @@ export const allow = (...roles: Role[]) => async (req: FastifyRequest, _reply: F
   if (!roles.includes(req.user.role)) throw forbidden();
 };
 
+/** The visitor's address. Name a header only if the host overwrites whatever a visitor sends in it. */
+export function clientIp(req: FastifyRequest): string {
+  const v = process.env.CLIENT_IP_HEADER && req.headers[process.env.CLIENT_IP_HEADER.toLowerCase()];
+  return typeof v === "string" && v ? v : req.ip;
+}
+
 /** Liberia keeps GMT all year, so the UTC date is the local date. */
 export const today = () => new Date().toISOString().slice(0, 10);
 

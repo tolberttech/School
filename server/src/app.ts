@@ -10,7 +10,7 @@ import { academicRoutes } from "./academics";
 import { authRoutes } from "./auth";
 import { ROOT, type DB } from "./db";
 import { feeRoutes } from "./fees";
-import { HttpError } from "./http";
+import { clientIp, HttpError } from "./http";
 import { schoolRoutes } from "./school";
 import { studentRoutes } from "./students";
 
@@ -34,7 +34,7 @@ export async function buildApp(db: DB, opts: { logger?: boolean } = {}) {
   });
   await app.register(compress);
   await app.register(cookie);
-  await app.register(rateLimit, { max: 1200, timeWindow: "1 minute" });
+  await app.register(rateLimit, { max: 1200, timeWindow: "1 minute", keyGenerator: clientIp });
 
   app.setErrorHandler((err: any, req, reply) => {
     const status = err.statusCode ?? 500;
