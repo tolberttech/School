@@ -6,6 +6,7 @@ import { z } from "zod";
 import { COUNTIES, normalizePhone } from "@shared/domain";
 import type { DB } from "./db";
 import { clientIp, HttpError, isUniqueViolation, parse, required, type School, type User } from "./http";
+import { signupMode, validInvite } from "./invites";
 import { schools, sessions, users, years } from "./schema";
 
 const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -73,11 +74,17 @@ export function authRoutes(app: FastifyInstance, db: DB) {
     },
   };
 
+  app.get("/api/auth/signup", { config: { public: true } as any }, () => ({ mode: signupMode() }));
+
   app.post("/api/auth/signup", { config: { public: true, rateLimit: { max: 20, timeWindow: "1 hour" } } as any }, async (req, reply) => {
     const b = parse(z.object({
       schoolName: required(120), county: z.enum(COUNTIES), name: required(100),
-      identifier: required(120), password,
+      identifier: required(120), password, inviteCode: z.string().max(80).default(""),
     }), req.body);
+    const mode = signupMode();
+    if (mode === "closed") throw new HttpError(403, "New schools cannot sign up at the moment.");
+    if (mode === "invite" && !validInvite(b.inviteCode))
+      throw new HttpError(403, "That invite code is not valid. Check it with the person who gave it to you.");
     const contact = parseContact(b.identifier);
     const passwordHash = await hashPassword(b.password);
     try {

@@ -88,6 +88,24 @@ describe("accounts", () => {
       expect([await hit("192.0.2.1"), await hit("192.0.2.2")]).toEqual([429, 401]);
     } finally { delete process.env.CLIENT_IP_HEADER; }
   });
+  test("new schools need a valid invite code; no codes in production means closed", async () => {
+    const join = async (inviteCode?: string) => (await client()("POST", "/auth/signup", {
+      schoolName: "Invited", county: "Bong", name: "Head", identifier: `${randomUUID()}@test.lr`, password: "correct horse", inviteCode,
+    })).status;
+    const env = { ...process.env };
+    try {
+      process.env.INVITE_CODES = "GANTA-7K2M9X, short";
+      expect([await join(), await join("wrong-code-1"), await join("short"), await join(" ganta 7k2m9x ")]).toEqual([403, 403, 403, 200]);
+      process.env.INVITE_CODES = "short";
+      expect(await join("short")).toBe(403);
+      delete process.env.INVITE_CODES;
+      process.env.NODE_ENV = "production";
+      expect(await join("")).toBe(403);
+    } finally {
+      process.env.NODE_ENV = env.NODE_ENV;
+      delete process.env.INVITE_CODES;
+    }
+  });
   test("setup runs once; deactivated staff lose access at once", async () => {
     const { c } = await makeSchool("staff");
     const t = await hire(c, "teacher", "gone");

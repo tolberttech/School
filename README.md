@@ -21,7 +21,7 @@ Stop `npm run dev` before running `seed` or `reset-password`: the embedded datab
 
 | Area | Detail |
 |---|---|
-| Schools | Anyone can sign up a school. Every record belongs to one school and every lookup checks it. |
+| Schools | A new school signs up with an invite code. Every record belongs to one school and every lookup checks it. |
 | Marks | Six periods and two exams. Semester = periods averaged, blended with the exam by a weight you set. Year = mean of both semesters. Administrators open and close periods. |
 | Attendance | Works offline on a device that has opened it before. Saved rolls wait on the device and send themselves. |
 | Fees | Billed in USD or LRD, paid in either. The day's rate is fixed on each receipt. Receipts are voided, never edited. |
@@ -42,6 +42,10 @@ npm run typecheck
 ```
 
 ## Put it online
+
+New schools need an invite code. List the codes in `INVITE_CODES`, separated by commas, one for each school you invite.
+Remove a code to cancel it; schools that already joined are not affected. A code can be used until it is removed.
+With no codes set, a live site takes no new schools. To send a link instead: `https://your-site/signup?code=THE-CODE`.
 
 ### Render (simplest)
 
